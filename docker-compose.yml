@@ -289,6 +289,7 @@ services:
       - FROALA_KEY=${FROALA_KEY}
       - CSRF_SECRET=${CSRF_SECRET}
       - CMD_STRING_FORMAT=${CMD_STRING_FORMAT}
+      - MEDIA_BUCKET=${MEDIA_BUCKET}
     depends_on:
       - core_server
       - auth_service
