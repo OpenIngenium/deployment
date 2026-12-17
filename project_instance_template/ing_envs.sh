@@ -23,11 +23,14 @@ export UI_NGINX_IMAGE=ingenium/ui_nginx:${RTAG}
 export ELASTICSEARCH_ANALYTICS_IMAGE=docker.elastic.co/elasticsearch/elasticsearch:8.6.0
 export DATA_SYNC_SERVICE_IMAGE=ingenium/data_sync_service:${RTAG}
 export SEARCH_SERVER_IMAGE=ingenium/search_server:${RTAG}
+export MCP_DICT_SERVICE_IMAGE=ingenium/mcp_dict_service:${RTAG}
 export REPORT_SERVICE_REDIS_IMAGE=redis:7.0.8
 export SEARCH_API_URL=${ING_ANALYTICS_SERVER}/search_server
 export REPORT_API_URL=${ING_ANALYTICS_SERVER}/report_server
 export FILE_SERVER_API_URL=${ING_MAIN_SERVER}/minio
 export CORE_API_URL=${ING_MAIN_SERVER}/core_server
+export AUTH_API_URL=${ING_MAIN_SERVER}/auth_server
+export DICT_API_URL=${ING_MAIN_SERVER}/dict_server
 export REPORT_REDIS_PORT_FROM=6379
 
 # Auth

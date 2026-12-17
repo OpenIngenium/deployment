@@ -49,13 +49,27 @@ Ingenium is deployed across exactly two logical machines:
 | Server | Role | Compose file | Services |
 |---|---|---|---|
 | **Main Server** | Core application: auth, execution, archive, UI | `docker-compose.yml` | `auth_service`, `archive_ing`, `exec_server`, `execution_monitor`, `core_server`, `dict_service`, `ui`, `ui_nginx` (+ supporting DB/redis/minio containers) |
-| **Analytics Server** | Search, reporting, and data sync | `docker-compose-analytics.yml` | `search_server`, `report_server`, `data_sync_service` (+ supporting Elasticsearch/Redis/ArangoDB-replica containers) |
+| **Analytics Server** | Search, reporting, data sync, and MCP | `docker-compose-analytics.yml` | `search_server`, `report_server`, `data_sync_service`, `mcp_dict_service` (+ supporting Elasticsearch/Redis/ArangoDB-replica containers) |
 
 Both servers run **independent Docker Compose stacks** on **independent
 Docker networks** named `ingenium`. They communicate over the network via
 `extra_hosts` entries (`ING_HOST`/`ING_IP`, `ING_ANALYTICS_HOST`/`ING_ANALYTICS_IP`)
 rather than a shared overlay network, since they are expected to live on
 separate VMs.
+
+## MCP servers: naming convention
+
+Ingenium can run several Model Context Protocol (MCP) servers, one per topic. Each one is its own repository and Compose service so that adding another never touches the existing ones:
+
+| Item | Pattern | Example (dictionary) |
+|---|---|---|
+| Repository | `mcp_<topic>_service` | `mcp_dict_service` |
+| Compose service and container | `mcp_<topic>_service` | `mcp_dict_service` |
+| Image variable | `MCP_<TOPIC>_SERVICE_IMAGE` | `MCP_DICT_SERVICE_IMAGE` |
+| Public path on the Analytics nginx | `/mcp_<topic>_server/` (the MCP endpoint is `/mcp_<topic>_server/mcp`) | `/mcp_dict_server/mcp` |
+| MCP server name shown to clients | `ingenium-<topic>` | `ingenium-dictionary` |
+
+All MCP servers run on the Analytics Server VM, use the same `MCP_SERVICE_SECRET` (shared with `auth_service`) and accept the same API keys, because a key is not tied to one server. Only the Analytics VM's IP may exchange keys at the Main Server.
 
 ## Component Map
 
@@ -69,7 +83,7 @@ ui_nginx  (TLS terminator, :443)        analytics_nginx (TLS terminator, :443)
   │               └ auth_service_redis         └─ arangodb_archive_replica
   ├─ archive_ing ─ arangodb_archive            └─ elasticsearch_analytics
   ├─ exec_server ─ exec_redis              report_service_redis
-  ├─ execution_monitor
+  ├─ execution_monitor                     mcp_dict_service (calls Main's auth + dict over HTTPS)
   ├─ dict_service ─ arangodb_dict_service
   └─ fileservering (Minio, S3-compatible)
 ```
@@ -173,6 +187,13 @@ the overlay automatically.
   with published host ports (`443`); every other service is reachable only
   from within its own compose network. Deploying the nginx service starts
   every dependency automatically via `depends_on`.
+- `mcp_dict_service` (Analytics) exchanges API keys for tokens at the Main Server's
+  `/auth_server/api/v2/api_keys/token`. `ui_nginx` serves that path **only** to
+  `ING_ANALYTICS_IP` (the same mechanism it uses for `/minio/`) and answers `403`
+  to everyone else. `auth_service` additionally requires `MCP_SERVICE_SECRET`,
+  which must be identical on both servers (it comes from the shared `ing_secrets.sh`).
+  MCP clients connect to `https://<analytics host>/mcp_dict_server/mcp`, which
+  `analytics_nginx` maps to `mcp_dict_service`.
 
 ## Secrets & Security Model
 
@@ -182,7 +203,7 @@ the overlay automatically.
 - RSA keypairs (`PRIVATE_PEM`/`PUBLIC_PEM`, `EXEC_VENUE_PRIVATE_PEM`/`EXEC_VENUE_PUBLIC_PEM`)
   are generated locally via `openssl` — no key material ever leaves the host
   running the wizard.
-- Random secrets (DB root passwords, CSRF secret, test user credentials) use
+- Random secrets (DB root passwords, CSRF secret, MCP service secret, test user credentials) use
   Python's `secrets` module (cryptographically secure), not `random`.
 - LDAP/RSA-MFA integration is optional — leaving those fields blank during
   setup disables that auth path without breaking the rest of the stack

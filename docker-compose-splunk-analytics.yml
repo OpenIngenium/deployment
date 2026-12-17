@@ -33,3 +33,6 @@ services:
 
   report_server:
     <<: *log-drive
+
+  mcp_dict_service:
+    <<: *log-drive
