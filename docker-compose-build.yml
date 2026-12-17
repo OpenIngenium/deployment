@@ -24,6 +24,11 @@ services:
       context: ${REPOS_PATH}/dict_service
       dockerfile: Dockerfile
 
+  mcp_dict_service:
+    build:
+      context: ${REPOS_PATH}/mcp_dict_service
+      dockerfile: Dockerfile
+
   execution_monitor:
     build:
       context: ${REPOS_PATH}/execution-monitor-service

@@ -173,6 +173,9 @@ def generate_secrets() -> Dict[str, str]:
     
     secrets_values['CSRF_SECRET'] = generate_password(32)
     print("✓ Generated CSRF secret")
+
+    secrets_values['MCP_SERVICE_SECRET'] = generate_password(48)
+    print("✓ Generated MCP servers' shared secret")
     
     # Generate AWS credentials
     print("\nGenerating AWS credentials...")
@@ -712,6 +715,8 @@ export ARANGO_ROOT_PASSWORD="{secrets_values['ARANGO_ROOT_PASSWORD']}"
 export AUTH_DB_MYSQL_ROOT_PASSWORD="{secrets_values['AUTH_DB_MYSQL_ROOT_PASSWORD']}"
 export TEST_USER="{secrets_values['TEST_USER']}"
 export TEST_PASS="{secrets_values['TEST_PASS']}"
+# MCP servers' shared secret (auth_service and every mcp_<topic>_service use it to exchange API keys for JWTs)
+export MCP_SERVICE_SECRET="{secrets_values['MCP_SERVICE_SECRET']}"
 
 # Execution Monitor
 export EMS_SECRET="{secrets_values['EMS_SECRET']}"
@@ -869,6 +874,7 @@ def check_required_images(rtag: str) -> Tuple[List[str], List[str]]:
         'execution_monitor',
         'core_server',
         'dict_service',
+        'mcp_dict_service',
         'report_server',
         'ui',
         'ui_nginx',
@@ -915,6 +921,7 @@ def display_summary(instance_name: str, config_values: Dict[str, str], instance_
     print(f"    - Database passwords (12-character random)")
     print(f"    - AWS credentials (12-character random)")
     print(f"    - CSRF secret (32-character random)")
+    print(f"    - MCP servers' shared secret (48-character random)")
     print(f"    - Splunk token (as provided)")
     
     # Check infrastructure

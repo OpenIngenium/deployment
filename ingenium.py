@@ -281,7 +281,7 @@ def select_repos() -> List[str]:
         questionary.Choice("🌟 All repositories", value="all"),
         questionary.Separator("─── By Server Type ───"),
         questionary.Choice("📦 Main Server (8 services)", value="main_server"),
-        questionary.Choice("📊 Analytics Server (3 services)", value="analytics_server"),
+        questionary.Choice("📊 Analytics Server (4 services)", value="analytics_server"),
         questionary.Separator("─── Individual Repositories ───"),
     ]
     
@@ -310,7 +310,7 @@ def select_repos() -> List[str]:
                 'core_server', 'dict_service', 'ui']
     elif result == "analytics_server":
         # Analytics Server repositories
-        return ['search_server', 'report_server', 'data_sync_service']
+        return ['search_server', 'report_server', 'data_sync_service', 'mcp_dict_service']
     else:
         return [result]
 
@@ -1103,6 +1103,7 @@ def setup_status_workflow():
                     f'ingenium/search_server:{rtag}',
                     f'ingenium/report_server:{rtag}',
                     f'ingenium/data_sync_service:{rtag}',
+                    f'ingenium/mcp_dict_service:{rtag}',
                 ]
                 print("  Checking Analytics Server images...")
             
@@ -1225,7 +1226,7 @@ def setup_status_workflow():
             if machine_type == 'main':
                 print(f"   Choose: '📦 Main Server (8 services)'")
             else:
-                print(f"   Choose: '📊 Analytics Server (3 services)'")
+                print(f"   Choose: '📊 Analytics Server (4 services)'")
             print(f"\n   Option 2 - Command line:")
             print(f"   $ ./build_images.py --repo all --tag {rtag}")
     else:
@@ -1352,6 +1353,7 @@ def deploy_workflow():
             "search_server",
             "report_server",
             "data_sync_service",
+            "mcp_dict_service",
             "analytics_nginx"
         ]
         default_service = "analytics_nginx"
@@ -1642,6 +1644,7 @@ def restart_services_workflow():
             "search_server",
             "report_server",
             "data_sync_service",
+            "mcp_dict_service",
             "analytics_nginx"
         ]
         default_service = "analytics_nginx"

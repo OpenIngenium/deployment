@@ -137,6 +137,28 @@ services:
     labels:
       io.ingenium.deployment: true
 
+  mcp_dict_service:
+    container_name: mcp_dict_service
+    image: ${MCP_DICT_SERVICE_IMAGE}
+    environment:
+      # The auth and dictionary services run on the Main Server VM, reached through its nginx
+      - AUTH_API_URL=${AUTH_API_URL}/api/v2
+      - DICT_API_URL=${DICT_API_URL}/api/v4
+      # Must equal the value passed to auth_service on the Main Server: only this service may exchange API keys for tokens
+      - MCP_SERVICE_SECRET=${MCP_SERVICE_SECRET}
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    ports:
+      - 127.0.0.1:5001:5001
+    networks:
+      - ingenium
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+    extra_hosts:
+      - ${ING_HOST}:${ING_IP}
+    restart: always
+    labels:
+      io.ingenium.deployment: true
+
   analytics_nginx:
     container_name: analytics_nginx
     image: nginx:1.20.1-alpine
@@ -146,6 +168,7 @@ services:
       - report_server
       - search_server
       - data_sync_service
+      - mcp_dict_service
     ports:
       - "443:443"
     networks:
