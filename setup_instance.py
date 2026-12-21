@@ -875,6 +875,8 @@ def check_required_images(rtag: str) -> Tuple[List[str], List[str]]:
         'core_server',
         'dict_service',
         'mcp_dict_service',
+        'mcp_exec_service',
+        'mcp_proc_service',
         'report_server',
         'ui',
         'ui_nginx',

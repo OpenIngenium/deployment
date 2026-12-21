@@ -28,6 +28,14 @@ GIT_REPOS = {
         "url": "https://github.com/OpenIngenium/mcp_dict_service.git",
         "branch": "main"
     },
+    "mcp_exec_service": {
+        "url": "https://github.com/OpenIngenium/mcp_exec_service.git",
+        "branch": "main"
+    },
+    "mcp_proc_service": {
+        "url": "https://github.com/OpenIngenium/mcp_proc_service.git",
+        "branch": "main"
+    },
     "execution-monitor-service": {
         "url": "https://github.com/OpenIngenium/execution-monitor-service.git",
         "branch": "main"
