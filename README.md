@@ -87,7 +87,7 @@ cd /path/to/ingenium-dep/opensource_deployment3
 # Select repositories:
 #   - All repositories
 #   - Main Server (8 services: auth, archive, exec, monitor, core, dict, ui, ui_nginx)
-#   - Analytics Server (4 services: search, report, data_sync, mcp)
+#   - Analytics Server (6 services: search, report, data_sync, mcp_dict, mcp_exec, mcp_proc)
 #   - Individual repositories
 # Select tag/branch and options
 # Wizard guides you through the process
@@ -246,7 +246,7 @@ mkdir -p elasticsearch/data && chmod 777 elasticsearch elasticsearch/data
 - ✓ Configuration files (`ing_envs.sh`, `ing_secrets.sh`)
 - ✓ SSL certificates (only checks relevant server: Main SSL on Main Server, Analytics SSL on Analytics Server)
 - ✓ Data directories (checked based on server type: Main Server or Analytics Server)
-- ✓ Docker images (only checks images needed for that server: 8 images for Main, 4 images for Analytics)
+- ✓ Docker images (only checks images needed for that server: 8 images for Main, 6 images for Analytics)
 
 **Example Output (from Main Server VM):**
 ```
@@ -302,7 +302,7 @@ Checklist:
   - Docker images: auth_service, archive_ing, exec_server, execution_monitor, core_server, dict_service, ui, ui_nginx (8 images)
 - **Analytics Server VM**: 
   - Data directories: arangodb, elasticsearch, elasticsearch/data
-  - Docker images: search_server, report_server, data_sync_service, mcp_dict_service (4 images)
+  - Docker images: search_server, report_server, data_sync_service, mcp_dict_service, mcp_exec_service, mcp_proc_service (6 images)
 
 **Important Notes:**
 - ⚠️ **Configuration files (`ing_envs.sh` and `ing_secrets.sh`) must be IDENTICAL on both Main and Analytics servers**
@@ -393,6 +393,8 @@ Checklist:
 - `report_server` - Reporting service
 - `data_sync_service` - Data synchronization
 - `mcp_dict_service` - MCP dictionary service: a read-only Model Context Protocol server for AI assistants, reached at `https://<analytics host>/mcp_dict_server/mcp`. It calls the Main Server's auth and dictionary services over HTTPS and needs `MCP_SERVICE_SECRET` (the same value as `auth_service`)
+- `mcp_exec_service` - MCP executions service: read-only access to test executions and venues, reached at `https://<analytics host>/mcp_exec_server/mcp`. It calls the Main Server's auth service and `core_server` over HTTPS and needs the same `MCP_SERVICE_SECRET`
+- `mcp_proc_service` - MCP procedures service: read-only access to procedures, their versions and elements, reached at `https://<analytics host>/mcp_proc_server/mcp`. Same upstreams and secret as `mcp_exec_service`
 
 **Example with running container warning:**
 ```
@@ -794,6 +796,8 @@ Once the replica is ready and synced, deploy ElasticSearch, DataSyncService and 
 | core_server | core_server |
 | dict_service | dict_service |
 | mcp_dict_service | mcp_dict_service |
+| mcp_exec_service | mcp_exec_service |
+| mcp_proc_service | mcp_proc_service |
 | execution_server | exec_server |
 | execution-monitor-service | execution_monitor |
 | ui | ui, ui_nginx |

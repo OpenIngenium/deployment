@@ -159,6 +159,50 @@ services:
     labels:
       io.ingenium.deployment: true
 
+  mcp_exec_service:
+    container_name: mcp_exec_service
+    image: ${MCP_EXEC_SERVICE_IMAGE}
+    environment:
+      # The auth service and core_server run on the Main Server VM, reached through its nginx
+      - AUTH_API_URL=${AUTH_API_URL}/api/v2
+      - CORE_API_URL=${CORE_API_URL}/api/v5
+      # Must equal the value passed to auth_service on the Main Server: only this service may exchange API keys for tokens
+      - MCP_SERVICE_SECRET=${MCP_SERVICE_SECRET}
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    ports:
+      - 127.0.0.1:5002:5002
+    networks:
+      - ingenium
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+    extra_hosts:
+      - ${ING_HOST}:${ING_IP}
+    restart: always
+    labels:
+      io.ingenium.deployment: true
+
+  mcp_proc_service:
+    container_name: mcp_proc_service
+    image: ${MCP_PROC_SERVICE_IMAGE}
+    environment:
+      # The auth service and core_server run on the Main Server VM, reached through its nginx
+      - AUTH_API_URL=${AUTH_API_URL}/api/v2
+      - CORE_API_URL=${CORE_API_URL}/api/v5
+      # Must equal the value passed to auth_service on the Main Server: only this service may exchange API keys for tokens
+      - MCP_SERVICE_SECRET=${MCP_SERVICE_SECRET}
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    ports:
+      - 127.0.0.1:5003:5003
+    networks:
+      - ingenium
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+    extra_hosts:
+      - ${ING_HOST}:${ING_IP}
+    restart: always
+    labels:
+      io.ingenium.deployment: true
+
   analytics_nginx:
     container_name: analytics_nginx
     image: nginx:1.20.1-alpine
@@ -169,6 +213,8 @@ services:
       - search_server
       - data_sync_service
       - mcp_dict_service
+      - mcp_exec_service
+      - mcp_proc_service
     ports:
       - "443:443"
     networks:

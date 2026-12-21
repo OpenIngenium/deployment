@@ -36,3 +36,9 @@ services:
 
   mcp_dict_service:
     <<: *log-drive
+
+  mcp_exec_service:
+    <<: *log-drive
+
+  mcp_proc_service:
+    <<: *log-drive
