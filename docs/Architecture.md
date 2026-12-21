@@ -73,6 +73,8 @@ Ingenium can run several Model Context Protocol (MCP) servers, one per topic. Ea
 
 All MCP servers run on the Analytics Server VM, use the same `MCP_SERVICE_SECRET` (shared with `auth_service`) and accept the same API keys, because a key is not tied to one server. Only the Analytics VM's IP may exchange keys at the Main Server.
 
+The Analytics nginx template limits each client address to 20 requests per second (burst 40) on all `/mcp_<topic>_server/` locations (`limit_req_zone mcp_per_ip`) and answers `429` beyond that, so a caller can not try unlimited made-up API keys against the auth service. Clients that share one address (an office NAT, a load balancer in front of `analytics_nginx`) share the limit: raise the rate in `nginx_analytics_conf/ingenium-analytics-https.conf` if that applies. The MCP containers stop cleanly on `docker stop` (they handle `SIGTERM`).
+
 ## Component Map
 
 ```
