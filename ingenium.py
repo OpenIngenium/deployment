@@ -939,6 +939,36 @@ def get_instances():
     return sorted(instances)
 
 
+def update_secrets_workflow():
+    """Add secrets that the template defines but an instance's ing_secrets.sh lacks."""
+    instances = get_instances()
+    
+    if not instances:
+        print("\n❌ No deployment instances found!")
+        print("   Create one using: '⚙️  Configure Instance'\n")
+        return
+    
+    header("🔑 UPDATE SECRETS")
+    print("Adds any secret the template defines but the instance's ing_secrets.sh lacks")
+    print("(for example MCP_SERVICE_SECRET after an upgrade). Existing values are never changed.\n")
+    
+    instance_choices = list(instances) + [questionary.Separator(), questionary.Choice("⬅️  Back", value="back")]
+    instance_name = questionary.select(
+        "Select instance:",
+        choices=instance_choices,
+        style=custom_style
+    ).ask()
+    
+    if not instance_name or instance_name == "back":
+        return
+    
+    setup_script = Path.cwd() / "setup_instance.py"
+    if not setup_script.exists():
+        print("❌ Error: setup_instance.py not found")
+        return
+    run_command([sys.executable, str(setup_script), "--update-secrets", instance_name], stream_output=True)
+
+
 def setup_status_workflow():
     """Check setup status for deployment instances."""
     deployments_path = Path.cwd()
@@ -1034,6 +1064,16 @@ def setup_status_workflow():
         if 'export PRIVATE_PEM=' in content and len(content) > 500:
             print("  ✓ ing_secrets.sh exists and appears configured")
             checks['secrets'] = True
+            try:
+                import setup_instance
+                generatable, manual = setup_instance.find_missing_secrets(
+                    instance_path, deployments_path / "project_instance_template" / "ing_secrets.sh.template")
+            except Exception:
+                generatable, manual = [], []
+            if generatable or manual:
+                checks['secrets'] = False
+                print(f"  ⚠️  ing_secrets.sh is missing: {', '.join(generatable + manual)}")
+                print("     Run '🔑 Update Secrets' (adds them without changing existing values), then copy the file to the other VM")
         else:
             print("  ⚠️  ing_secrets.sh exists but may be empty template")
             print("  ⚠️  WARNING: Both ing_envs.sh and ing_secrets.sh must be IDENTICAL on Main and Analytics servers!")
@@ -1802,6 +1842,7 @@ def main_menu():
                 questionary.Separator(" "),
                 questionary.Separator("─── INSTANCE SETUP (one-time) ───────────────────────────"),
                 questionary.Separator(" "),
+                questionary.Choice("🔑 Update Secrets             — add missing secrets to an instance", value="secrets"),
                 questionary.Choice("📂 Create Data Directories    — /data dirs on server VMs", value="data_dirs"),
                 questionary.Choice("🔍 Check Setup Status         — verify instance config", value="setup_status"),
                 questionary.Separator(" "),
@@ -1856,6 +1897,18 @@ def main_menu():
                 print("❌ Error: setup_instance.py not found")
             
             # Ask if want to continue
+            continue_choice = questionary.confirm(
+                "\nReturn to main menu?",
+                default=True,
+                style=custom_style
+            ).ask()
+            
+            if not continue_choice:
+                print(f"\n{C.CYAN}  👋 Goodbye!{C.RESET}\n")
+                break
+        elif choice == "secrets":
+            update_secrets_workflow()
+            
             continue_choice = questionary.confirm(
                 "\nReturn to main menu?",
                 default=True,

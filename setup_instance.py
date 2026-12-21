@@ -11,6 +11,7 @@ This script creates a new instance by:
 """
 
 import argparse
+import datetime
 import re
 import secrets
 import shutil
@@ -192,6 +193,116 @@ def generate_secrets() -> Dict[str, str]:
     secrets_values['SPLUNK_TOKEN'] = splunk_token
     
     return secrets_values
+
+
+# Secrets that can be generated for an EXISTING instance without breaking anything,
+# mapped to their length. Deliberately limited: the database passwords and the
+# minio/AWS keys are baked into the data directories at first initialization, the
+# RSA key pairs sign every issued token, and the test user and Splunk token come
+# from the operator. Those are only ever reported, never regenerated.
+AUTO_GENERATED_SECRETS = {
+    'MCP_SERVICE_SECRET': 48,
+    'CSRF_SECRET': 32,
+    'EMS_SECRET': 12,
+}
+
+
+def read_secret_names(path: Path) -> List[str]:
+    """Names exported by a secrets file or template, in file order."""
+    names: List[str] = []
+    for line in path.read_text().splitlines():
+        match = re.match(r'\s*export\s+([A-Za-z_][A-Za-z0-9_]*)=', line)
+        if match and match.group(1) not in names:
+            names.append(match.group(1))
+    return names
+
+
+def read_secret_states(path: Path, names: List[str]) -> Dict[str, str]:
+    """Source a secrets file in bash and report each name as 'unset', 'empty' or 'set'.
+
+    Sourcing rather than parsing means multi-line PEMs and shell quoting are
+    interpreted exactly as run_ing.sh will interpret them.
+    """
+    probe = ''.join(f'printf "%s\\0%s\\0" {n} "${{{n}+d}}${{{n}:+v}}";' for n in names)
+    script = f'set +u; . "{path}" >/dev/null 2>&1; {probe}'
+    try:
+        out = subprocess.run(['bash', '-c', script], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, universal_newlines=True, check=True).stdout
+    except (subprocess.CalledProcessError, OSError):
+        return {n: 'unset' for n in names}
+    parts = out.split('\0')
+    states: Dict[str, str] = {}
+    for i in range(0, len(parts) - 1, 2):
+        flag = parts[i + 1]
+        states[parts[i]] = 'set' if flag == 'dv' else 'empty' if flag == 'd' else 'unset'
+    return states
+
+
+def find_missing_secrets(instance_path: Path, template_path: Path) -> Tuple[List[str], List[str]]:
+    """Compare an instance's ing_secrets.sh with the template.
+
+    Returns (generatable, manual): names that can be generated automatically, and
+    names the operator has to provide. A name that exists but is empty counts as
+    missing only if it can be generated (SPLUNK_TOKEN is legitimately empty).
+    """
+    secrets_file = instance_path / 'ing_secrets.sh'
+    names = read_secret_names(template_path)
+    states = read_secret_states(secrets_file, names)
+    # A name that appears in the file is never treated as missing just because bash
+    # could not source it (a syntax error elsewhere in the file would otherwise make
+    # every secret look unset and get regenerated).
+    defined = set(read_secret_names(secrets_file))
+    generatable = [n for n in names
+                   if n in AUTO_GENERATED_SECRETS and (n not in defined or states[n] == 'empty')]
+    manual = [n for n in names if n not in AUTO_GENERATED_SECRETS and n not in defined]
+    return generatable, manual
+
+
+def update_secrets(instance_name: str, deployments_path: Path) -> bool:
+    """Add secrets that the template defines but the instance's ing_secrets.sh lacks.
+
+    Append-only: existing lines are never edited or removed, so values already in
+    use (database passwords, RSA keys, ...) cannot change. Generated values are
+    random; names that cannot be generated safely are appended empty and reported.
+    """
+    instance_path = deployments_path / instance_name
+    secrets_file = instance_path / 'ing_secrets.sh'
+    template_path = deployments_path / 'project_instance_template' / 'ing_secrets.sh.template'
+
+    print(f"\n🔑 Checking secrets: {secrets_file}")
+    if not secrets_file.exists():
+        print(f"❌ {secrets_file.name} not found in '{instance_name}'. Run 'Create new instance' first.")
+        return False
+    if not template_path.exists():
+        print(f"❌ Template not found: {template_path}")
+        return False
+
+    generatable, manual = find_missing_secrets(instance_path, template_path)
+    if not generatable and not manual:
+        print("✓ ing_secrets.sh already has every secret the template defines. Nothing changed.")
+        return True
+
+    today = datetime.date.today().isoformat()
+    lines = [f"\n# Added by setup_instance.py (update secrets) on {today}; existing values above were not changed"]
+    for name in generatable:
+        lines.append(f'export {name}="{generate_password(AUTO_GENERATED_SECRETS[name])}"')
+    for name in manual:
+        lines.append(f'export {name}=')
+
+    content = secrets_file.read_text()
+    with secrets_file.open('a') as handle:
+        if not content.endswith('\n'):
+            handle.write('\n')
+        handle.write('\n'.join(lines) + '\n')
+
+    for name in generatable:
+        print(f"✓ Generated {name} ({AUTO_GENERATED_SECRETS[name]} characters)")
+    for name in manual:
+        print(f"⚠️  {name} was missing and cannot be generated safely. Added it empty; set it in ing_secrets.sh")
+    print("✓ Existing secrets were left untouched (the file was only appended to)")
+    print("\n⚠️  ing_secrets.sh must be IDENTICAL on the Main and Analytics servers.")
+    print(f"   Copy it to the other VM, for example: scp {instance_name}/ing_secrets.sh <server>:<path>/{instance_name}/")
+    return True
 
 
 def get_existing_instances(deployments_path: Path) -> List[str]:
@@ -1060,6 +1171,9 @@ Examples:
   
   # Update existing instance
   %(prog)s --update my_project
+
+  # Add any secrets the template defines but the instance lacks (existing ones are kept)
+  %(prog)s --update-secrets my_project
 """
     )
     
@@ -1075,6 +1189,12 @@ Examples:
         help="Update existing instance"
     )
     
+    parser.add_argument(
+        "--update-secrets",
+        metavar="INSTANCE",
+        help="Add secrets missing from an instance's ing_secrets.sh without changing existing ones"
+    )
+    
     args = parser.parse_args()
     
     deployments_path = Path.cwd()
@@ -1084,6 +1204,12 @@ Examples:
         print("❌ Error: Must run from opensource_deployment3 directory")
         print(f"   Current directory: {deployments_path}")
         sys.exit(1)
+    
+    if args.update_secrets:
+        if not (deployments_path / args.update_secrets).exists():
+            print(f"❌ Error: Instance '{args.update_secrets}' does not exist")
+            sys.exit(1)
+        sys.exit(0 if update_secrets(args.update_secrets, deployments_path) else 1)
     
     # Determine mode
     if args.create:
@@ -1109,6 +1235,7 @@ Examples:
             choices=[
                 questionary.Choice("Create new instance", value="create"),
                 questionary.Choice("Update existing instance", value="update"),
+                questionary.Choice("Update secrets (add any that are missing)", value="secrets"),
                 questionary.Separator(),
                 questionary.Choice("⬅️  Back", value="back"),
             ]
@@ -1119,6 +1246,24 @@ Examples:
             sys.exit(0)
         
         mode = mode_choice
+        
+        if mode == "secrets":
+            existing_instances = get_existing_instances(deployments_path)
+            if not existing_instances:
+                print("❌ No existing instances found")
+                sys.exit(1)
+            
+            secrets_choices = list(existing_instances) + [questionary.Separator(), questionary.Choice("⬅️  Back", value="back")]
+            instance_name = questionary.select(
+                "Select instance whose secrets to update:",
+                choices=secrets_choices
+            ).ask()
+            
+            if instance_name is None or instance_name == "back":
+                print("\n⬅️  Returning to main menu...\n")
+                sys.exit(0)
+            
+            sys.exit(0 if update_secrets(instance_name, deployments_path) else 1)
         
         if mode == "update":
             existing_instances = get_existing_instances(deployments_path)
@@ -1159,6 +1304,10 @@ Examples:
     
     if not success:
         sys.exit(1)
+    
+    # An updated instance may need secrets that did not exist when it was created
+    if mode == "update":
+        update_secrets(instance_name, deployments_path)
     
     # Display summary
     instance_path = deployments_path / instance_name

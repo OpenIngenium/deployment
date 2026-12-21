@@ -181,6 +181,28 @@ opensource_deployment3/
 7. Use Restart (section 8) to quickly redeploy after changes
 8. Use Stop/Cleanup (section 9) before upgrading versions
 
+**Adding secrets to an existing instance:**
+
+New releases can introduce secrets that older instances do not have (for example
+`MCP_SERVICE_SECRET`, shared by `auth_service` and the MCP servers). The wizard adds
+them without touching what is already there:
+
+```bash
+./run.sh
+# Choose "🔑 Update Secrets", or run directly:
+./setup_instance.py --update-secrets <instance>
+```
+
+- It compares `<instance>/ing_secrets.sh` with `project_instance_template/ing_secrets.sh.template`
+  and **appends** any missing entries. Existing lines are never edited, so database
+  passwords, RSA keys and the like cannot change.
+- `MCP_SERVICE_SECRET`, `CSRF_SECRET` and `EMS_SECRET` are generated. Anything else that is
+  missing (database passwords, RSA keys, AWS keys, test user, Splunk token) is appended
+  empty and reported, because regenerating those would break existing data or tokens.
+- "Update existing instance" runs the same check at the end, and "Check Setup Status" reports
+  missing secrets.
+- Afterwards copy `ing_secrets.sh` to the other server VM; it must be identical on both.
+
 **Key Design Points:**
 - Uses **local images** (`ingenium/ui:r14_3_1`) built directly on the server VM
 - Single `RTAG` for all services (all Ingenium images share one version tag)
